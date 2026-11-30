@@ -67,9 +67,26 @@ abstract final class InstallmentPlanner {
     }
   }
 
+  /// Fechas de [count] cuotas mensuales tal que la cuota [anchorIndex]
+  /// (base 0) cae en [anchorDate]; las demás se calculan desde ella
+  /// (hacia atrás y hacia adelante) para no arrastrar ajustes de fin de mes.
+  static List<DateTime> reschedule({
+    required int count,
+    required int anchorIndex,
+    required DateTime anchorDate,
+  }) {
+    if (anchorIndex < 0 || anchorIndex >= count) {
+      throw PlanException('Cuota fuera de rango');
+    }
+    return [
+      for (var i = 0; i < count; i++) addMonths(anchorDate, i - anchorIndex),
+    ];
+  }
+
+  /// Admite [months] negativos.
   static DateTime addMonths(DateTime d, int months) {
     final total = d.month - 1 + months;
-    final year = d.year + total ~/ 12;
+    final year = d.year + (total / 12).floor();
     final month = total % 12 + 1;
     final lastDay = DateTime(year, month + 1, 0).day;
     return DateTime(year, month, d.day > lastDay ? lastDay : d.day);

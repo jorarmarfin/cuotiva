@@ -104,6 +104,86 @@ class _InstallmentPlanScreenState extends ConsumerState<InstallmentPlanScreen> {
     if (d != null) setState(() => row.dueAt = d);
   }
 
+  /// Fija la fecha de una cuota y recalcula las demás mes a mes.
+  Future<void> _reschedule() async {
+    final fmt = DateFormat.yMMMd('es');
+    var index = 0;
+    var date = _rows.first.dueAt;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Reprogramar fechas'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Elige una cuota y su fecha correcta. Las demás se '
+                'recalculan mes a mes desde ella.',
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<int>(
+                initialValue: index,
+                decoration: const InputDecoration(labelText: 'Cuota'),
+                items: [
+                  for (var i = 0; i < _rows.length; i++)
+                    DropdownMenuItem(
+                      value: i,
+                      child: Text(
+                        'Cuota ${i + 1} · ${fmt.format(_rows[i].dueAt)}',
+                      ),
+                    ),
+                ],
+                onChanged: (v) => setLocal(() {
+                  index = v ?? 0;
+                  date = _rows[index].dueAt;
+                }),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.event),
+                label: Text('Nueva fecha: ${fmt.format(date)}'),
+                onPressed: () async {
+                  final now = DateTime.now();
+                  final d = await showDatePicker(
+                    context: ctx,
+                    initialDate: date,
+                    firstDate: DateTime(now.year - 5),
+                    lastDate: DateTime(now.year + 10),
+                  );
+                  if (d != null) setLocal(() => date = d);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Aplicar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    final dates = InstallmentPlanner.reschedule(
+      count: _rows.length,
+      anchorIndex: index,
+      anchorDate: date,
+    );
+    setState(() {
+      for (var i = 0; i < _rows.length; i++) {
+        _rows[i].dueAt = dates[i];
+      }
+    });
+    _toast('Fechas actualizadas. Revisa y toca "Guardar plan".');
+  }
+
   /// null si algún importe es inválido.
   List<InstallmentDraft>? _drafts() {
     final out = <InstallmentDraft>[];
@@ -233,7 +313,18 @@ class _InstallmentPlanScreenState extends ConsumerState<InstallmentPlanScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
+                if (_rows.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      icon: const Icon(Icons.event_repeat),
+                      label: const Text('Reprogramar fechas'),
+                      onPressed: _reschedule,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
                 for (var i = 0; i < _rows.length; i++)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),

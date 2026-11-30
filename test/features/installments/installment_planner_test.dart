@@ -121,5 +121,39 @@ void main() {
         throwsA(isA<PlanException>()),
       );
     });
+
+    test(
+      'reprogramar desde una cuota intermedia (incluye meses negativos)',
+      () {
+        final dates = InstallmentPlanner.reschedule(
+          count: 5,
+          anchorIndex: 2,
+          anchorDate: DateTime(2026, 11, 30),
+        );
+        expect(dates, [
+          DateTime(2026, 9, 30),
+          DateTime(2026, 10, 30),
+          DateTime(2026, 11, 30),
+          DateTime(2026, 12, 30),
+          DateTime(2027, 1, 30),
+        ]);
+        expect(
+          InstallmentPlanner.addMonths(DateTime(2027, 1, 31), -1),
+          DateTime(2026, 12, 31),
+        );
+        expect(
+          InstallmentPlanner.addMonths(DateTime(2027, 3, 31), -1),
+          DateTime(2027, 2, 28),
+        );
+        expect(
+          () => InstallmentPlanner.reschedule(
+            count: 2,
+            anchorIndex: 2,
+            anchorDate: DateTime(2026),
+          ),
+          throwsA(isA<PlanException>()),
+        );
+      },
+    );
   });
 }

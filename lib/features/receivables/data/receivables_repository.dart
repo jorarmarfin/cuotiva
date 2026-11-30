@@ -157,6 +157,42 @@ class ReceivablesRepository {
     });
   }
 
+  /// Borra definitivamente una obligación cancelada que nunca tuvo abonos
+  /// (p. ej. persona asignada por error). Con abonos, aunque estén anulados,
+  /// se conserva para no perder historial. Queda en la auditoría.
+  Future<void> delete(String id) async {
+    final old = await find(id);
+    if (old == null) throw ReceivableException('Obligación no encontrada');
+    if (old.cancelledAt == null) {
+      throw ReceivableException('Cancela la obligación antes de eliminarla');
+    }
+    final payments = await (_db.select(
+      _db.payments,
+    )..where((p) => p.receivableId.equals(id))).get();
+    if (payments.isNotEmpty) {
+      throw ReceivableException(
+        'Tiene abonos registrados: no se puede eliminar',
+      );
+    }
+    await _db.transaction(() async {
+      await (_db.delete(
+        _db.installments,
+      )..where((i) => i.receivableId.equals(id))).go();
+      await (_db.delete(_db.receivables)..where((r) => r.id.equals(id))).go();
+      await _audit.log(
+        entityType: 'receivable',
+        entityId: id,
+        action: 'delete',
+        oldValues: {
+          'collectionId': old.collectionId,
+          'contactId': old.contactId,
+          'principalMinor': old.principalMinor,
+          'currency': old.currency,
+        },
+      );
+    });
+  }
+
   Future<Receivable> _insert({
     required String collectionId,
     required String contactId,

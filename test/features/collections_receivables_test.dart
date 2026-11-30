@@ -202,4 +202,29 @@ void main() {
     await receivables.cancel(r.id);
     expect((await receivables.find(r.id))!.cancelledAt, isNotNull);
   });
+
+  test('solo se elimina una obligación cancelada sin abonos', () async {
+    final c = await newCollection();
+    final p = await contacts.create(displayName: 'Bianca');
+    final r = await receivables.create(
+      collectionId: c.id,
+      contactId: p.id,
+      principal: Money.parse('1069'),
+    );
+    await expectLater(
+      receivables.delete(r.id),
+      throwsA(isA<ReceivableException>()),
+    );
+    await receivables.cancel(r.id);
+    await receivables.delete(r.id);
+    expect(await receivables.find(r.id), isNull);
+    final logs = await db.select(db.auditLogs).get();
+    expect(logs.where((l) => l.action == 'delete'), hasLength(1));
+    // Ya no bloquea volver a asignar a la misma persona.
+    await receivables.create(
+      collectionId: c.id,
+      contactId: p.id,
+      principal: Money.parse('10'),
+    );
+  });
 }

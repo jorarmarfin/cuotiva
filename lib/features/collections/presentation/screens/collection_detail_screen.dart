@@ -263,6 +263,34 @@ class _ReceivableTile extends ConsumerWidget {
     }
   }
 
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Eliminar obligación?'),
+        content: const Text(
+          'Se quitará de este cobro definitivamente. Queda registrada en la auditoría.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Volver'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref.read(receivablesRepositoryProvider).delete(r.id);
+    } on ReceivableException catch (e) {
+      if (context.mounted) _toast(context, e.message);
+    }
+  }
+
   void _toast(BuildContext context, String msg) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
 
@@ -302,18 +330,30 @@ class _ReceivableTile extends ConsumerWidget {
               decoration: cancelled ? TextDecoration.lineThrough : null,
             ),
           ),
-          if (!cancelled)
-            PopupMenuButton<String>(
-              onSelected: (v) =>
-                  v == 'edit' ? _edit(context, ref) : _cancel(context, ref),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'edit', child: Text('Editar importe')),
-                PopupMenuItem(
-                  value: 'cancel',
-                  child: Text('Cancelar obligación'),
-                ),
-              ],
-            ),
+          PopupMenuButton<String>(
+            onSelected: (v) => switch (v) {
+              'edit' => _edit(context, ref),
+              'cancel' => _cancel(context, ref),
+              _ => _delete(context, ref),
+            },
+            itemBuilder: (_) => cancelled
+                ? const [
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Text('Eliminar obligación'),
+                    ),
+                  ]
+                : const [
+                    PopupMenuItem(
+                      value: 'edit',
+                      child: Text('Editar importe'),
+                    ),
+                    PopupMenuItem(
+                      value: 'cancel',
+                      child: Text('Cancelar obligación'),
+                    ),
+                  ],
+          ),
         ],
       ),
     );

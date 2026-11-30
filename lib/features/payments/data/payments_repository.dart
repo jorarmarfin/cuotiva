@@ -12,7 +12,8 @@ import '../domain/payment_options.dart';
 /// Abonos con verificación. Reglas (CUOTIVA_SPEC §4.2):
 /// - solo `confirmed` descuenta saldo;
 /// - no se admite exceso sobre el saldo;
-/// - un pago confirmado solo se revierte con anulación motivada (sin borrar);
+/// - un pago confirmado solo se revierte con anulación motivada; una vez
+///   anulado (o rechazado) el usuario puede borrarlo, queda en la auditoría;
 /// - cada cambio se audita en la misma transacción.
 class PaymentsRepository {
   PaymentsRepository(this._db, this._audit, this._uuid, this._clock)
@@ -262,6 +263,47 @@ class PaymentsRepository {
     );
     await _allocations.reallocate(p.receivableId);
   });
+
+  /// Borra definitivamente un abono anulado o rechazado (ya no cuenta en el
+  /// saldo). Devuelve sus comprobantes para que se borren los archivos
+  /// (ver [AttachmentsRepository.deleteFiles]). Queda en la auditoría.
+  Future<List<Attachment>> delete(String paymentId) =>
+      _db.transaction(() async {
+        final p = await _require(paymentId);
+        if (p.status != 'voided' && p.status != 'rejected') {
+          throw PaymentException(
+            'Solo se elimina un abono anulado o rechazado '
+            '(estado: ${paymentStatusLabel(p.status)})',
+          );
+        }
+        final files = await (_db.select(
+          _db.attachments,
+        )..where((a) => a.paymentId.equals(paymentId))).get();
+        await (_db.delete(
+          _db.attachments,
+        )..where((a) => a.paymentId.equals(paymentId))).go();
+        await (_db.delete(
+          _db.paymentAllocations,
+        )..where((a) => a.paymentId.equals(paymentId))).go();
+        await (_db.delete(
+          _db.payments,
+        )..where((x) => x.id.equals(paymentId))).go();
+        await _audit.log(
+          entityType: 'payment',
+          entityId: paymentId,
+          action: 'delete',
+          oldValues: {
+            'receivableId': p.receivableId,
+            'status': p.status,
+            'amountMinor': p.amountMinor,
+            'currency': p.currency,
+            'occurredAt': p.occurredAt.toIso8601String(),
+            'reason': p.voidReason,
+          },
+        );
+        await _allocations.reallocate(p.receivableId);
+        return files;
+      });
 
   /// Anular un pago no puede dejar lo recaudado por debajo de lo ya entregado
   /// al tercero (primero hay que anular la entrega).

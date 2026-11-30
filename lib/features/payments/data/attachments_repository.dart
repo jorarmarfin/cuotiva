@@ -167,6 +167,15 @@ class AttachmentsRepository {
     if (await f.exists()) await f.delete();
   }
 
+  /// Borra del disco los archivos de comprobantes ya eliminados de la base
+  /// (p. ej. tras [PaymentsRepository.delete]).
+  Future<void> deleteFiles(List<Attachment> items) async {
+    for (final a in items) {
+      final f = await fileOf(a);
+      if (await f.exists()) await f.delete();
+    }
+  }
+
   /// Contenido original del comprobante (descifrado si hace falta).
   Future<Uint8List> readBytes(Attachment a) async {
     final raw = await (await fileOf(a)).readAsBytes();

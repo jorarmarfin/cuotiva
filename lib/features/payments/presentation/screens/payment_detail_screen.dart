@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
@@ -21,6 +22,7 @@ const _actionLabels = {
   'confirm': 'Confirmado',
   'reject': 'Rechazado',
   'void': 'Anulado',
+  'delete': 'Eliminado',
 };
 
 class PaymentDetailScreen extends ConsumerWidget {
@@ -103,6 +105,41 @@ class PaymentDetailScreen extends ConsumerWidget {
                 AttachmentsRepository.mimeFromPath(f.path) ?? 'image/jpeg',
           ),
     );
+  }
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Eliminar abono?'),
+        content: const Text(
+          'Se borra definitivamente junto con sus comprobantes. '
+          'No afecta el saldo. Queda registrado en la auditoría.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Volver'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    try {
+      final files = await ref
+          .read(paymentsRepositoryProvider)
+          .delete(paymentId);
+      await ref.read(attachmentsRepositoryProvider).deleteFiles(files);
+      if (context.mounted) context.pop();
+    } on PaymentException catch (e) {
+      if (context.mounted) _toast(context, e.message);
+    } catch (e) {
+      if (context.mounted) _toast(context, 'No se pudo eliminar: $e');
+    }
   }
 
   @override
@@ -239,6 +276,15 @@ class PaymentDetailScreen extends ConsumerWidget {
                           .voidPayment(paymentId, reason: reason),
                     );
                   },
+                ),
+              ],
+              if (p.status == 'voided' || p.status == 'rejected') ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Eliminar abono'),
+                  style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+                  onPressed: () => _delete(context, ref),
                 ),
               ],
               const SizedBox(height: 16),

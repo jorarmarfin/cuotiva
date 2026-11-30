@@ -127,6 +127,27 @@ void main() {
     expect(logs, containsAll(['register', 'void']));
   });
 
+  test('solo se elimina un abono anulado o rechazado', () async {
+    final ok = await pay('20');
+    final p = await pay('30');
+    await expectLater(payments.delete(p.id), throwsA(isA<PaymentException>()));
+    await payments.voidPayment(p.id, reason: 'Duplicado');
+    final files = await payments.delete(p.id);
+    expect(files, isEmpty);
+    expect(await payments.find(p.id), isNull);
+    expect((await payments.balanceOf(r.id)).balanceMinor, 10000);
+    expect((await payments.find(ok.id))!.status, 'confirmed');
+    final logs = (await db.select(db.auditLogs).get())
+        .where((l) => l.entityId == p.id)
+        .map((l) => l.action);
+    expect(logs, containsAll(['void', 'delete']));
+
+    final pending = await pay('5', confirm: false);
+    await payments.reject(pending.id);
+    await payments.delete(pending.id);
+    expect(await payments.find(pending.id), isNull);
+  });
+
   test('anular exige motivo y solo aplica a confirmados', () async {
     final p = await pay('30');
     await expectLater(
